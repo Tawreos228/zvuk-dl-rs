@@ -1,9 +1,16 @@
-# zvuk-dl ![Build and Test](https://github.com/skarrok/zvuk-dl-rs/actions/workflows/build_and_test.yml/badge.svg) [![Coverage Status](https://coveralls.io/repos/github/skarrok/zvuk-dl-rs/badge.svg?branch=main)](https://coveralls.io/github/skarrok/zvuk-dl-rs?branch=main) ![Release](https://github.com/skarrok/zvuk-dl-rs/actions/workflows/release.yml/badge.svg)
+# zvuk-dl
 
 Download albums, tracks, audiobooks and playlists in high quality (FLAC or MP3) from [zvuk.com](https://zvuk.com)
 
 > [!IMPORTANT]
 > You must have zvuk.com account and paid subscription to use this tool.
+
+> [!NOTE]
+> This is a **fork** of [skarrok/zvuk-dl-rs](https://github.com/skarrok/zvuk-dl-rs) with:
+> - A **Windows GUI** wrapper in [`gui/`](gui/README.md) — Apple-style dark theme, no external dependencies
+> - **Two patches** vs upstream:
+>   - Tolerate the `mark` field returned as a string _or_ as an array (fixes downloads for tracks whose artists are marked as "foreign agent", which the API now returns as `["foreign_agent"]`)
+>   - Raise Windows path-length cap from 240 to 32000 — relies on `LongPathsEnabled` registry key (enabled by default on Windows 11). Fixes giant compilation folder names being truncated to `~`.
 
 ## Quickstart
 

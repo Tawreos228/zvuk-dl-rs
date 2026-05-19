@@ -1,2 +1,8 @@
 /target
 .env
+
+# GUI runtime artefacts — пользовательские, не публикуем
+gui/gui-settings.json
+gui/downloads/
+gui/*.lnk
+*.exe
