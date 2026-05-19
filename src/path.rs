@@ -8,7 +8,7 @@ use const_fnv1a_hash::fnv1a_hash_32;
 const MAX_COMPONENT_LEN: usize = 255;
 
 #[cfg(target_os = "windows")]
-pub const MAX_TOTAL_PATH_LEN: usize = 240;
+pub const MAX_TOTAL_PATH_LEN: usize = 32000;
 
 #[cfg(target_os = "linux")]
 const MAX_TOTAL_PATH_LEN: usize = 4096;
