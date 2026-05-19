@@ -886,6 +886,38 @@ function Quote-Arg([string]$a) {
     return $a
 }
 
+# Авто-фикс битого STREAMINFO в FLAC.
+# zvuk иногда отдаёт FLAC с min/max block size = 0 (нарушение спеки).
+# Строгие плееры (Windows Media Player, авто-магнитолы, Hi-Fi DAC) тогда отказываются играть.
+# Перезаписываем поля валидным значением 4096 — общепринятый block size, декодеры всё равно
+# берут реальный размер из заголовков фреймов, а min/max в STREAMINFO — справочные.
+function Repair-FlacStreaminfo {
+    param([string]$dir, [datetime]$since)
+    if (-not $dir -or -not (Test-Path $dir)) { return 0 }
+    $fixed = 0
+    Get-ChildItem -Path $dir -Recurse -Filter "*.flac" -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -ge $since } |
+        ForEach-Object {
+            try {
+                $fs = [System.IO.File]::Open($_.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite)
+                $buf = New-Object byte[] 12
+                $n = $fs.Read($buf, 0, 12)
+                if ($n -eq 12 -and $buf[0] -eq 0x66 -and $buf[1] -eq 0x4C -and $buf[2] -eq 0x61 -and $buf[3] -eq 0x43) {
+                    $min = ([int]$buf[8] -shl 8) -bor [int]$buf[9]
+                    $max = ([int]$buf[10] -shl 8) -bor [int]$buf[11]
+                    if ($min -eq 0 -or $max -eq 0) {
+                        $fs.Position = 8
+                        $fs.WriteByte(0x10); $fs.WriteByte(0x00)
+                        $fs.WriteByte(0x10); $fs.WriteByte(0x00)
+                        $fixed++
+                    }
+                }
+                $fs.Close()
+            } catch {}
+        }
+    return $fixed
+}
+
 function Cleanup-Subs {
     foreach ($s in $script:eventSubs) {
         try { Unregister-Event -SourceIdentifier $s.Name -ErrorAction SilentlyContinue } catch {}
@@ -970,6 +1002,17 @@ $timer.Add_Tick({
         $btnDl.IsEnabled   = $true
         $btnStop.IsEnabled = $false
         if ($code -eq 0) {
+            # Авто-фикс битого STREAMINFO во всех свежих .flac (zvuk иногда отдаёт min/max=0)
+            if ($script:dlOutDir -and (Test-Path $script:dlOutDir)) {
+                try {
+                    $fixedFlacs = Repair-FlacStreaminfo -dir $script:dlOutDir -since $script:dlStartTime
+                    if ($fixedFlacs -gt 0) {
+                        $txtLog.AppendText("`r`nИсправлен битый FLAC-заголовок у $fixedFlacs трек(ов) — теперь играют и в строгих плеерах`r`n")
+                    }
+                } catch {
+                    $txtLog.AppendText("`r`nFLAC repair: $($_.Exception.Message)`r`n")
+                }
+            }
             if ($script:dlEmbedOn -and $script:dlOutDir -and (Test-Path $script:dlOutDir)) {
                 try {
                     $deleted = 0
