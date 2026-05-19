@@ -20,9 +20,31 @@ public static class ZvukDwm {
 }
 
 # --- Пути ---
-$scriptDir    = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exePath      = Join-Path $scriptDir "zvuk-dl.exe"
-$envPath      = Join-Path $scriptDir ".env"
+$scriptPath   = $PSCommandPath
+$scriptDir    = Split-Path -Parent $scriptPath
+$parentDir    = Split-Path -Parent $scriptDir
+
+function Find-First($paths) {
+    foreach ($p in $paths) { if ($p -and (Test-Path $p)) { return (Resolve-Path $p).Path } }
+    return $null
+}
+
+# zvuk-dl.exe: рядом со скриптом, в родительской папке (release-zip flatten в наоборот: ps1 в корне)
+# или в target\release (для разработки из cloned source)
+$exePath = Find-First @(
+    (Join-Path $scriptDir "zvuk-dl.exe"),
+    (Join-Path $parentDir "zvuk-dl.exe"),
+    (Join-Path $parentDir "target\release\zvuk-dl.exe")
+)
+if (-not $exePath) { $exePath = Join-Path $scriptDir "zvuk-dl.exe" }  # для сообщения об ошибке
+
+# .env: предпочтём рядом со скриптом, иначе в родительской (где обычно лежит у разработчиков)
+$envPath = Find-First @(
+    (Join-Path $scriptDir ".env"),
+    (Join-Path $parentDir ".env")
+)
+if (-not $envPath) { $envPath = Join-Path $scriptDir ".env" }  # сюда создадим при первом сохранении
+
 $settingsPath = Join-Path $scriptDir "gui-settings.json"
 
 # --- Загрузка токена из .env ---
@@ -1086,5 +1108,51 @@ $window.Add_Closing({
     }
     Save-Settings
 })
+
+# --- Первый запуск: предложить создать ярлык на рабочем столе ---
+function New-DesktopShortcut {
+    try {
+        $desktop = [Environment]::GetFolderPath("Desktop")
+        $lnkPath = Join-Path $desktop "zvuk-dl.lnk"
+        if (Test-Path $lnkPath) { return $true }
+        $ws = New-Object -ComObject WScript.Shell
+        $lnk = $ws.CreateShortcut($lnkPath)
+        $lnk.TargetPath = (Get-Command powershell.exe).Source
+        $lnk.Arguments  = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$scriptPath`""
+        $lnk.WorkingDirectory = $scriptDir
+        $icoPathCandidate = Join-Path $scriptDir "zvuk-dl.ico"
+        if (Test-Path $icoPathCandidate) {
+            $lnk.IconLocation = "$icoPathCandidate,0"
+        }
+        $lnk.Description = "Скачивание музыки с zvuk.com"
+        $lnk.WindowStyle = 7
+        $lnk.Save()
+        return $true
+    } catch {
+        return $false
+    }
+}
+
+# Если это самый первый запуск (нет gui-settings.json), предложим ярлык
+$script:firstRun = -not (Test-Path $settingsPath)
+if ($script:firstRun) {
+    $window.Add_Loaded({
+        if (-not $script:firstRun) { return }
+        $script:firstRun = $false
+        $r = [System.Windows.MessageBox]::Show(
+            $window,
+            "Создать ярлык 'zvuk-dl' на рабочем столе?`n`nБудешь запускать одним кликом, без захода в эту папку.",
+            "Добро пожаловать",
+            "YesNo",
+            "Question")
+        if ($r -eq [System.Windows.MessageBoxResult]::Yes) {
+            $ok = New-DesktopShortcut
+            if (-not $ok) {
+                [System.Windows.MessageBox]::Show($window, "Не получилось создать ярлык. Можно запускать через zvuk-dl.bat.", "Ошибка", "OK", "Warning") | Out-Null
+            }
+        }
+        Save-Settings
+    })
+}
 
 [void]$window.ShowDialog()
